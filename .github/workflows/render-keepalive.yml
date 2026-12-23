@@ -1,0 +1,205 @@
+name: Render Backend Keep-Alive & Monitor
+
+on:
+  # Adjust interval between 10-14 minutes (GitHub cron does not support vars.* expressions).
+  # Example: '*/10 * * * *', '*/12 * * * *', or '*/14 * * * *'.
+  schedule:
+    - cron: '*/12 * * * *'
+
+  # Manual trigger with optional one-off overrides.
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: 'Backend base URL override (e.g. https://your-service.onrender.com)'
+        required: false
+        type: string
+      health_path:
+        description: 'Health endpoint path override'
+        required: false
+        type: string
+      timeout_seconds:
+        description: 'Per-request timeout in seconds'
+        required: false
+        type: string
+      max_retries:
+        description: 'Maximum request attempts (1-5)'
+        required: false
+        type: string
+      backoff_base_seconds:
+        description: 'Base retry backoff in seconds'
+        required: false
+        type: string
+
+# Prevent overlapping monitor executions; let an in-flight retry cycle finish cleanly.
+concurrency:
+  group: render-keepalive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ping-health:
+    name: Ping /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout central config
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: config/backend.json
+
+      - name: Check backend availability
+        id: probe
+        env:
+          INPUT_BACKEND_URL: ${{ github.event.inputs.backend_url }}
+          INPUT_HEALTH_PATH: ${{ github.event.inputs.health_path }}
+          INPUT_TIMEOUT_SECONDS: ${{ github.event.inputs.timeout_seconds }}
+          INPUT_MAX_RETRIES: ${{ github.event.inputs.max_retries }}
+          INPUT_BACKOFF_BASE_SECONDS: ${{ github.event.inputs.backoff_base_seconds }}
+          VAR_BACKEND_URL: ${{ vars.BACKEND_URL }}
+          VAR_HEALTH_PATH: ${{ vars.HEALTH_PATH }}
+          VAR_TIMEOUT_SECONDS: ${{ vars.REQUEST_TIMEOUT_SECONDS }}
+          VAR_MAX_RETRIES: ${{ vars.MAX_RETRIES }}
+          VAR_BACKOFF_BASE_SECONDS: ${{ vars.BACKOFF_BASE_SECONDS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          read_cfg() {
+            local key="$1"
+            local fallback="$2"
+            if [ -f "config/backend.json" ]; then
+              python3 - "$key" "$fallback" <<'PY'
+          import json, sys
+          key, fallback = sys.argv[1], sys.argv[2]
+          try:
+              with open("config/backend.json", "r", encoding="utf-8") as f:
+                  val = json.load(f).get(key)
+              print(fallback if val in (None, "") else val)
+          except Exception:
+              print(fallback)
+          PY
+            else
+              printf '%s\n' "$fallback"
+            fi
+          }
+
+          clamp_int() {
+            local raw="$1" default_v="$2" min_v="$3" max_v="$4"
+            if [[ ! "$raw" =~ ^[0-9]+$ ]]; then raw="$default_v"; fi
+            if [ "$raw" -lt "$min_v" ]; then raw="$min_v"; fi
+            if [ "$raw" -gt "$max_v" ]; then raw="$max_v"; fi
+            printf '%s' "$raw"
+          }
+
+          # Precedence: manual input -> GitHub Actions variable -> config/backend.json -> safe default
+          BACKEND_URL="${INPUT_BACKEND_URL:-${VAR_BACKEND_URL:-$(read_cfg backend_url "")}}"
+          HEALTH_PATH="${INPUT_HEALTH_PATH:-${VAR_HEALTH_PATH:-$(read_cfg health_path "/health")}}"
+          TIMEOUT_SEC="$(clamp_int "${INPUT_TIMEOUT_SECONDS:-${VAR_TIMEOUT_SECONDS:-$(read_cfg timeout_seconds "15")}}" 15 3 60)"
+          MAX_RETRIES="$(clamp_int "${INPUT_MAX_RETRIES:-${VAR_MAX_RETRIES:-$(read_cfg max_retries "3")}}" 3 1 5)"
+          BACKOFF_BASE="$(clamp_int "${INPUT_BACKOFF_BASE_SECONDS:-${VAR_BACKOFF_BASE_SECONDS:-$(read_cfg backoff_base_seconds "2")}}" 2 1 30)"
+
+          # Normalize base URL and path; never print credentials or query strings
+          BACKEND_URL="${BACKEND_URL%/}"
+          HEALTH_PATH="/${HEALTH_PATH#/}"
+
+          if [ -z "$BACKEND_URL" ]; then
+            MSG="BACKEND_URL is not configured. Set Repository Variable BACKEND_URL (or config/backend.json backend_url)."
+            echo "::error::${MSG}"
+            {
+              echo "### Render Availability Check — Configuration Missing"
+              echo "- **Status:** Failed"
+              echo "- **Timestamp (UTC):** $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              echo "- **Details:** ${MSG}"
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 1
+          fi
+
+          if [[ ! "$BACKEND_URL" =~ ^https?:// ]]; then
+            MSG="Invalid BACKEND_URL scheme. Use https:// or http://."
+            echo "::error::${MSG}"
+            echo "### Render Availability Check — Invalid URL" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            echo "- **Details:** ${MSG}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 1
+          fi
+
+          TARGET_URL="${BACKEND_URL}${HEALTH_PATH}"
+          SAFE_TARGET="$(python3 -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.argv[1]); host=p.hostname or ""; port=f":{p.port}" if p.port else ""; print(f"{p.scheme}://{host}{port}{p.path}")' "$TARGET_URL")"
+
+          START_TS="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          echo "Target: ${SAFE_TARGET}"
+          echo "Config: timeout=${TIMEOUT_SEC}s, max_retries=${MAX_RETRIES}, backoff_base=${BACKOFF_BASE}s"
+
+          STATUS_CODE="000"
+          ELAPSED_MS="0"
+          ERR_MSG=""
+          SUCCEEDED=0
+          ATTEMPTS_LOG=""
+
+          for ((attempt=1; attempt<=MAX_RETRIES; attempt++)); do
+            ATTEMPT_TS="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            ERR_FILE="$(mktemp)"
+            RESULT="$(curl \
+              --silent \
+              --show-error \
+              --location \
+              --output /dev/null \
+              --connect-timeout "$((TIMEOUT_SEC < 10 ? TIMEOUT_SEC : 10))" \
+              --max-time "$TIMEOUT_SEC" \
+              --write-out '%{http_code} %{time_total}' \
+              "$TARGET_URL" 2>"$ERR_FILE")" || true
+
+            STATUS_CODE="$(echo "$RESULT" | awk '{print $1}')"
+            TIME_SEC="$(echo "$RESULT" | awk '{print $2}')"
+            [[ -z "$STATUS_CODE" ]] && STATUS_CODE="000"
+            [[ -z "$TIME_SEC" ]] && TIME_SEC="0"
+            ELAPSED_MS="$(python3 -c "print(int(round(float('$TIME_SEC') * 1000)))" 2>/dev/null || echo 0)"
+            ERR_MSG="$(tr '\n\r' '  ' < "$ERR_FILE" | cut -c1-180)"
+            rm -f "$ERR_FILE"
+
+            echo "[${ATTEMPT_TS}] Attempt ${attempt}/${MAX_RETRIES} | HTTP ${STATUS_CODE} | ${ELAPSED_MS} ms${ERR_MSG:+ | ${ERR_MSG}}"
+            ATTEMPTS_LOG="${ATTEMPTS_LOG}| ${attempt} | \`${ATTEMPT_TS}\` | \`${STATUS_CODE}\` | ${ELAPSED_MS} ms | ${ERR_MSG:-—} |"$'\n'
+
+            if [ "$STATUS_CODE" -ge 200 ] && [ "$STATUS_CODE" -lt 300 ]; then
+              SUCCEEDED=1
+              break
+            fi
+
+            if [ "$attempt" -lt "$MAX_RETRIES" ]; then
+              SLEEP_SEC=$((BACKOFF_BASE * (2 ** (attempt - 1))))
+              echo "Retrying in ${SLEEP_SEC}s..."
+              sleep "$SLEEP_SEC"
+            fi
+          done
+
+          if [ "$SUCCEEDED" -eq 1 ]; then
+            {
+              echo "### Render Availability Check — Healthy"
+              echo "- **Target:** \`${SAFE_TARGET}\`"
+              echo "- **Checked (UTC):** \`${START_TS}\`"
+              echo "- **Result:** HTTP \`${STATUS_CODE}\` in **${ELAPSED_MS} ms** (attempt ${attempt}/${MAX_RETRIES})"
+              echo ""
+              echo "| Attempt | Timestamp (UTC) | HTTP | Latency | Note |"
+              echo "| :---: | --- | :---: | ---: | --- |"
+              printf '%s' "$ATTEMPTS_LOG"
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
+
+          echo "::error::Health check failed for ${SAFE_TARGET} after ${MAX_RETRIES} attempts (last HTTP ${STATUS_CODE}, ${ELAPSED_MS} ms)."
+          {
+            echo "### Render Availability Check — Unavailable"
+            echo "- **Target:** \`${SAFE_TARGET}\`"
+            echo "- **Checked (UTC):** \`${START_TS}\`"
+            echo "- **Result:** Failed after **${MAX_RETRIES}** attempts (last HTTP \`${STATUS_CODE}\`, ${ELAPSED_MS} ms)"
+            echo "- **Last error:** ${ERR_MSG:-Non-2xx HTTP response}"
+            echo ""
+            echo "| Attempt | Timestamp (UTC) | HTTP | Latency | Error |"
+            echo "| :---: | --- | :---: | ---: | --- |"
+            printf '%s' "$ATTEMPTS_LOG"
+            echo ""
+            echo "> Monitoring will automatically continue on the next scheduled interval."
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit 1

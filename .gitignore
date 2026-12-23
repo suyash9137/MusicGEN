@@ -1,0 +1,32 @@
+# Python & virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets & environment overrides (never commit)
+.env
+.env.*
+!.env.example
+
+# Runtime data, uploads, generated audio, models & local databases
+data/
+*.pt
+*.pth
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

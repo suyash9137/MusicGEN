@@ -1,0 +1,15 @@
+{
+  "backend_url": "",
+  "health_path": "/health",
+  "interval_minutes": 12,
+  "timeout_seconds": 15,
+  "max_retries": 3,
+  "backoff_base_seconds": 2,
+  "frontend": {
+    "api_base_url": "",
+    "request_timeout_ms": 25000,
+    "max_retries": 2,
+    "retry_delay_ms": 1200,
+    "retry_backoff": 2
+  }
+}

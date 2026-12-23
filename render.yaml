@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: violet-room-studio
+    runtime: python
+    # Upgrade to "starter" or higher if you attach a persistent disk or need always-on hosting.
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements-prod.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*' --timeout-keep-alive 30
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Set LOCAL_DB_FALLBACK=0 once DATABASE_URL points to external PostgreSQL (recommended).
+      - key: LOCAL_DB_FALLBACK
+        value: "0"
+      # Provide your externally hosted PostgreSQL URL (Render Postgres, Neon, Supabase, etc.)
+      - key: DATABASE_URL
+        sync: false
+      # Use "data" on free tier (ephemeral!) or "/var/data" when a Render Persistent Disk is mounted.
+      - key: DATA_DIR
+        value: data
+      # Comma-separated frontend origins allowed by CORS (leave empty when frontend is same-origin).
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: set only if frontend is hosted separately from this backend.
+      - key: PUBLIC_API_BASE_URL
+        sync: false
+      - key: ENABLE_API_DOCS
+        value: "0"
+      - key: MAX_UPLOAD_MB
+        value: "20"
+    # Uncomment on a paid plan to persist uploaded MIDIs, generated WAV/MIDI, and .pt models:
+    # disk:
+    #   name: violet-room-data
+    #   mountPath: /var/data
+    #   sizeGB: 5

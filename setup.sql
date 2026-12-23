@@ -1,0 +1,2 @@
+CREATE USER music WITH PASSWORD 'music';
+CREATE DATABASE music OWNER music;

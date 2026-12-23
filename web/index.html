@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Violet Room — AI Music Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="nav-rail" id="navRail">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22">
+            <defs>
+              <linearGradient id="vrGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#c4b5fd" />
+                <stop offset="100%" stop-color="#7c3aed" />
+              </linearGradient>
+            </defs>
+            <rect x="4" y="13" width="3.4" height="6" rx="1.7" fill="url(#vrGrad)" />
+            <rect x="9.6" y="7" width="3.4" height="18" rx="1.7" fill="url(#vrGrad)" />
+            <rect x="15.2" y="10" width="3.4" height="12" rx="1.7" fill="url(#vrGrad)" />
+            <rect x="20.8" y="4" width="3.4" height="24" rx="1.7" fill="url(#vrGrad)" />
+            <rect x="26.4" y="11" width="3.4" height="10" rx="1.7" fill="url(#vrGrad)" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Violet Room</div>
+          <div class="brand-sub">AI STUDIO · 1069</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Primary">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="studio">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 18h18M4 6h16v8H4zM8 6v8M12 6v5M16 6v8"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/></svg>
+          <span>Studio</span>
+          <span class="nav-pill live-dot" id="studioDirtyDot" hidden></span>
+        </button>
+        <button class="nav-item" data-view="dataset">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+          <span>Datasets</span>
+        </button>
+        <button class="nav-item" data-view="training">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>
+          <span>Model Training</span>
+          <span class="nav-pill pulse" id="trainingActiveDot" hidden></span>
+        </button>
+        <button class="nav-item" data-view="library">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 13h6m-3-3v6"/></svg>
+          <span>Library</span>
+        </button>
+      </nav>
+
+      <div class="nav-footer">
+        <div class="db-badge" id="dbBadge" title="Database connection status">
+          <span class="dot ok"></span>
+          <span id="dbBadgeText">Connecting…</span>
+        </div>
+        <div class="active-model-card" id="activeModelCard">
+          <div class="label">ACTIVE ENGINE</div>
+          <div class="value" id="sidebarActiveModel">Theory+AI Hybrid</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Viewport -->
+    <main class="main-area">
+      <div class="api-progress" id="apiProgress" aria-hidden="true"></div>
+      <div class="backend-banner" id="backendBanner" role="status" aria-live="polite" hidden>
+        <div class="backend-banner-content">
+          <span class="backend-spinner" id="backendSpinner"></span>
+          <span id="backendBannerText">Connecting to backend…</span>
+        </div>
+        <button class="btn btn-xs btn-secondary" id="btnRetryBackend" hidden>Retry now</button>
+      </div>
+      <!-- ==================== DASHBOARD VIEW ==================== -->
+      <section class="view active" id="view-dashboard">
+        <header class="view-hero">
+          <div class="hero-copy">
+            <div class="eyebrow">AI COMPOSITION WORKSTATION</div>
+            <h1>Sculpt full tracks, not random notes.</h1>
+            <p class="hero-sub">Train compact PyTorch Transformers on your own MIDI library, arrange multi-track songs with intros, choruses, and bridges, edit every velocity on the piano roll, and export studio MIDI or 44.1 kHz stereo WAV.</p>
+            <div class="hero-actions">
+              <button class="btn btn-primary btn-lg" id="heroOpenStudio">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                Compose in Studio
+              </button>
+              <button class="btn btn-secondary btn-lg" id="heroLoadDemo">Load Demo MIDI Pack</button>
+              <button class="btn btn-ghost btn-lg" id="heroOpenTrain">Train a Model</button>
+            </div>
+          </div>
+          <div class="hero-visual">
+            <canvas id="heroScopeCanvas" width="420" height="180"></canvas>
+            <div class="hero-visual-caption">
+              <span>Multi-track Polyphonic Synth</span>
+              <span class="mono">44.1 kHz · Stereo</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="kpi-grid" id="dashboardKpis">
+          <div class="kpi-card"><span class="kpi-label">Compositions</span><span class="kpi-value mono" id="kpiComps">0</span><span class="kpi-meta" id="kpiFavs">0 favorites</span></div>
+          <div class="kpi-card"><span class="kpi-label">Avg Quality Score</span><span class="kpi-value mono accent" id="kpiScore">—</span><span class="kpi-meta">scale · consonance · motif</span></div>
+          <div class="kpi-card"><span class="kpi-label">MIDI Dataset Files</span><span class="kpi-value mono" id="kpiFiles">0</span><span class="kpi-meta" id="kpiDsCount">0 collections</span></div>
+          <div class="kpi-card"><span class="kpi-label">Saved Checkpoints</span><span class="kpi-value mono" id="kpiModels">0</span><span class="kpi-meta" id="kpiBestVal">no loss logged</span></div>
+        </div>
+
+        <div class="split-row">
+          <div class="panel grow-2">
+            <div class="panel-head">
+              <h2>Recent Sessions</h2>
+              <button class="btn btn-sm btn-ghost" data-goto="library">View all →</button>
+            </div>
+            <div class="cards-grid" id="dashRecentGrid"></div>
+          </div>
+          <div class="panel grow-1">
+            <div class="panel-head">
+              <h2>Dataset DNA</h2>
+              <button class="btn btn-sm btn-ghost" data-goto="dataset">Manage →</button>
+            </div>
+            <canvas id="dashPcCanvas" width="320" height="165"></canvas>
+            <div class="mini-stat-list" id="dashDatasetMeta"></div>
+            <div class="panel-head mt-16">
+              <h2>Recent Training</h2>
+              <button class="btn btn-sm btn-ghost" data-goto="training">Train →</button>
+            </div>
+            <div class="run-list" id="dashRunsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STUDIO (DAW) VIEW ==================== -->
+      <section class="view studio-view" id="view-studio">
+        <!-- Transport Bar -->
+        <div class="transport-bar">
+          <div class="transport-left">
+            <div class="session-title-wrap">
+              <input type="text" id="studioTitle" class="session-title-input" value="Untitled Composition" maxlength="100" aria-label="Composition title" />
+              <div class="session-badges" id="studioBadges"></div>
+            </div>
+          </div>
+
+          <div class="transport-center">
+            <button class="icon-btn" id="btnRewind" title="Rewind to start (Home)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button class="transport-play" id="btnPlayPause" title="Play / Pause (Space)">
+              <svg id="playIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button class="icon-btn" id="btnStop" title="Stop">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            </button>
+            <button class="icon-btn toggle-btn" id="btnLoop" title="Toggle Loop (L)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+
+            <div class="lcd-clock">
+              <span class="lcd-main mono" id="clockBar">001:1:00</span>
+              <span class="lcd-sub mono" id="clockTime">00:00.0</span>
+            </div>
+
+            <div class="transport-param">
+              <label>BPM</label>
+              <div class="bpm-box">
+                <button class="mini-step" id="bpmDown">−</button>
+                <input type="number" id="studioBpm" value="106" min="50" max="200" class="mono" />
+                <button class="mini-step" id="bpmUp">+</button>
+              </div>
+            </div>
+
+            <div class="transport-param">
+              <label>KEY</label>
+              <div class="key-box">
+                <button class="mini-step" id="transposeDown" title="Transpose down 1 semitone">−</button>
+                <span class="mono" id="studioKeyLabel">A min</span>
+                <button class="mini-step" id="transposeUp" title="Transpose up 1 semitone">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="transport-right">
+            <canvas id="meterCanvas" width="44" height="30" title="Master stereo level meter"></canvas>
+            <input type="range" id="masterVolume" min="0" max="1" step="0.02" value="0.85" class="mini-slider vol-slider" title="Master volume" />
+            <button class="icon-btn" id="btnUndo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.7 3L3 13"/></svg></button>
+            <button class="icon-btn" id="btnRedo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6.7 3L21 13"/></svg></button>
+            <button class="btn btn-sm btn-secondary" id="btnSaveComp" title="Save & snapshot version">Save</button>
+            <div class="dropdown">
+              <button class="btn btn-sm btn-primary" id="btnExportMenu">Export ▾</button>
+              <div class="dropdown-menu" id="exportDropdown" hidden>
+                <button id="expFullMidi">Full Composition (.mid)</button>
+                <button id="expFullWav">Full Master Audio (.wav)</button>
+                <hr />
+                <button id="expTrackMidi">Active Track (.mid)</button>
+                <button id="expTrackWav">Active Track (.wav)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Arrangement Timeline Ribbon -->
+        <div class="arrangement-strip">
+          <div class="arr-label">SECTIONS</div>
+          <div class="arr-blocks" id="sectionBlocks"></div>
+          <button class="btn btn-xs btn-ghost" id="btnRegenSection" title="Regenerate selected section">↻ Regen Section</button>
+          <button class="btn btn-xs btn-ghost" id="btnQuickExtend" title="Extend song by 8 bars">+8 Bars</button>
+        </div>
+
+        <!-- Main DAW Workspace Grid -->
+        <div class="daw-grid">
+          <!-- Track Rack -->
+          <aside class="track-rack">
+            <div class="rack-head">
+              <span>TRACKS</span>
+              <span class="mono muted" id="trackCountLabel">0</span>
+            </div>
+            <div class="track-list" id="trackList"></div>
+            <div class="rack-foot">
+              <button class="btn btn-xs btn-secondary full-w" id="btnAddTrack">+ Add Track</button>
+            </div>
+          </aside>
+
+          <!-- Center Piano Roll & Velocity Editor -->
+          <section class="editor-stage">
+            <div class="editor-toolbar">
+              <div class="tool-group">
+                <button class="tool-btn active" data-tool="edit" title="Select / Draw / Move / Resize">Edit</button>
+                <button class="tool-btn" data-tool="erase" title="Click note to erase">Erase</button>
+              </div>
+              <div class="tool-group">
+                <label class="tiny-lbl">SNAP</label>
+                <select id="snapSelect" class="compact-select">
+                  <option value="1">1/4</option>
+                  <option value="0.5">1/8</option>
+                  <option value="0.25" selected>1/16</option>
+                  <option value="0.125">1/32</option>
+                  <option value="0">Off</option>
+                </select>
+              </div>
+              <div class="tool-group">
+                <button class="tool-btn active" id="toggleGhosts" title="Show other tracks faintly">Ghosts</button>
+                <button class="tool-btn active" id="toggleScale" title="Highlight in-scale rows">Scale</button>
+              </div>
+              <div class="tool-group">
+                <button class="btn btn-xs btn-ghost" id="btnQuantize">Quantize</button>
+                <button class="btn btn-xs btn-ghost" id="btnHumanize">Humanize</button>
+                <button class="btn btn-xs btn-ghost" id="btnRegenTrack">↻ Track</button>
+              </div>
+              <div class="tool-group push-right">
+                <span class="note-inspector mono" id="noteInspector" title="Click empty grid to add · Drag to move · Right-edge to resize · Right-click to erase">Edit ready</span>
+                <button class="mini-step" id="zoomOut" title="Zoom out">−</button>
+                <button class="mini-step" id="zoomIn" title="Zoom in">+</button>
+                <button class="btn btn-xs btn-ghost" id="zoomFit">Fit</button>
+              </div>
+            </div>
+
+            <div class="roll-container" id="rollContainer">
+              <div class="roll-header">
+                <div class="piano-gutter-top mono" id="activeTrackTag">—</div>
+                <canvas id="rulerCanvas" height="28"></canvas>
+              </div>
+              <div class="roll-body" id="rollBody">
+                <canvas id="pianoKeysCanvas" width="64"></canvas>
+                <div class="roll-scroll" id="rollScroll">
+                  <canvas id="pianoRollCanvas"></canvas>
+                </div>
+              </div>
+              <div class="velocity-wrap">
+                <div class="vel-label mono">VEL</div>
+                <div class="vel-scroll" id="velScroll">
+                  <canvas id="velocityCanvas" height="68"></canvas>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right AI Composer / Inspector Drawer -->
+          <aside class="inspector-drawer">
+            <div class="drawer-tabs">
+              <button class="dtab active" data-tab="compose">Compose</button>
+              <button class="dtab" data-tab="continue">Continue</button>
+              <button class="dtab" data-tab="quality">Quality</button>
+              <button class="dtab" data-tab="versions">Versions</button>
+            </div>
+
+            <div class="drawer-body">
+              <!-- COMPOSE TAB -->
+              <div class="tab-pane active" id="tab-compose">
+                <div class="field">
+                  <label>Model Engine</label>
+                  <select id="genModel"></select>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Genre</label>
+                    <select id="genGenre"></select>
+                  </div>
+                  <div class="field">
+                    <label>Mood</label>
+                    <select id="genMood"></select>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Key</label>
+                    <select id="genKey"></select>
+                  </div>
+                  <div class="field">
+                    <label>Scale</label>
+                    <select id="genScale"></select>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label>Structure</label>
+                    <select id="genStructure"></select>
+                  </div>
+                  <div class="field">
+                    <label>BPM <span class="mono" id="genBpmVal">104</span></label>
+                    <input type="range" id="genBpm" min="55" max="180" value="104" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Complexity <span class="mono" id="genComplexityVal">0.65</span></label>
+                  <input type="range" id="genComplexity" min="0" max="1" step="0.05" value="0.65" />
+                </div>
+                <div class="field">
+                  <label>Creativity (Temperature) <span class="mono" id="genCreativityVal">0.90</span></label>
+                  <input type="range" id="genCreativity" min="0.2" max="1.8" step="0.05" value="0.90" />
+                </div>
+                <div class="field">
+                  <label>Section Variation <span class="mono" id="genVariationVal">0.45</span></label>
+                  <input type="range" id="genVariation" min="0" max="1" step="0.05" value="0.45" />
+                </div>
+                <div class="field">
+                  <label>Musical Consistency <span class="mono" id="genConsistencyVal">0.78</span></label>
+                  <input type="range" id="genConsistency" min="0" max="1" step="0.05" value="0.78" />
+                </div>
+
+                <div class="field">
+                  <label>Included Stems</label>
+                  <div class="chip-grid" id="genRolesGrid"></div>
+                </div>
+
+                <div class="field">
+                  <label>Seed (optional)</label>
+                  <input type="number" id="genSeed" placeholder="Random" />
+                </div>
+
+                <button class="btn btn-primary full-w btn-lg" id="btnGenerate">Generate Composition</button>
+              </div>
+
+              <!-- CONTINUE TAB -->
+              <div class="tab-pane" id="tab-continue">
+                <p class="helper-text">Extend your active Studio session or any uploaded MIDI dataset track seamlessly with AI continuation.</p>
+                <div class="field">
+                  <label>Source</label>
+                  <select id="contSource">
+                    <option value="active">Current Studio Composition</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Model Engine</label>
+                  <select id="contModel"></select>
+                </div>
+                <div class="field">
+                  <label>Extend by <span class="mono" id="contBarsVal">8</span> bars</label>
+                  <input type="range" id="contBars" min="4" max="24" step="2" value="8" />
+                </div>
+                <div class="field">
+                  <label>Creativity <span class="mono" id="contCreatVal">0.88</span></label>
+                  <input type="range" id="contCreat" min="0.2" max="1.8" step="0.05" value="0.88" />
+                </div>
+                <div class="field">
+                  <label>Consistency <span class="mono" id="contConsVal">0.78</span></label>
+                  <input type="range" id="contCons" min="0" max="1" step="0.05" value="0.78" />
+                </div>
+                <button class="btn btn-primary full-w" id="btnContinue">Extend with AI</button>
+              </div>
+
+              <!-- QUALITY TAB -->
+              <div class="tab-pane" id="tab-quality">
+                <div class="score-hero">
+                  <canvas id="scoreRingCanvas" width="116" height="116"></canvas>
+                  <div>
+                    <div class="label">COMPOSITION SCORE</div>
+                    <div class="score-caption" id="scoreGrade">Balanced</div>
+                    <div class="muted small" id="scoreSummary">—</div>
+                  </div>
+                </div>
+                <div class="metric-bars" id="qualityBars"></div>
+                <div class="field mt-16">
+                  <label>Pitch-Class Distribution</label>
+                  <canvas id="qualityPcCanvas" width="256" height="110"></canvas>
+                </div>
+              </div>
+
+              <!-- VERSIONS TAB -->
+              <div class="tab-pane" id="tab-versions">
+                <p class="helper-text">Every Save snapshots a restorable version in the database.</p>
+                <div class="version-list" id="versionList">
+                  <div class="empty-mini">Save your composition to track version history.</div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== DATASET VIEW ==================== -->
+      <section class="view" id="view-dataset">
+        <header class="page-header">
+          <div>
+            <div class="eyebrow">DATA & ANALYSIS</div>
+            <h1>MIDI Datasets</h1>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="btnLoadDemoDs">Load Starter Pack (4 Genres)</button>
+            <button class="btn btn-primary" id="btnNewDataset">+ New Collection</button>
+          </div>
+        </header>
+
+        <div class="upload-zone" id="uploadDropzone">
+          <input type="file" id="midiFileInput" accept=".mid,.midi" multiple hidden />
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <div><strong>Drop MIDI files here</strong> or click to browse <span class="muted">(.mid / .midi, max 20 MB each)</span></div>
+        </div>
+
+        <div class="split-row mt-16 dataset-split">
+          <div class="panel grow-2">
+            <div class="panel-head">
+              <div class="filter-pills" id="datasetFilterPills"></div>
+              <span class="mono muted small" id="dsFileCountLabel">0 files</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Key</th>
+                    <th>BPM</th>
+                    <th>Notes</th>
+                    <th>Duration</th>
+                    <th>Roles</th>
+                    <th>Collection</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="datasetTableBody"></tbody>
+              </table>
+            </div>
+            <div id="datasetEmpty" class="empty-state" hidden>
+              <h3>No MIDI files imported yet</h3>
+              <p>Drag & drop your own `.mid` files above, or click <strong>Load Starter Pack</strong> to populate 4 curated multi-track demos right away.</p>
+            </div>
+          </div>
+
+          <div class="panel grow-1">
+            <div class="panel-head"><h2>Dataset Statistics</h2></div>
+            <div class="stats-mini-grid" id="dsStatsGrid"></div>
+            <div class="field mt-16">
+              <label>Pitch-Class Distribution</label>
+              <canvas id="dsPcCanvas" width="320" height="145"></canvas>
+            </div>
+            <div class="field mt-16">
+              <label>Tempo Spread</label>
+              <canvas id="dsBpmCanvas" width="320" height="120"></canvas>
+            </div>
+            <div id="dsInspectorCard" class="inspector-preview" hidden>
+              <div class="panel-head mt-16">
+                <h3 id="dsInspName">Inspect</h3>
+                <button class="btn btn-xs btn-primary" id="dsInspOpenStudio">Open in Studio</button>
+              </div>
+              <div id="dsInspSvg"></div>
+              <div class="muted small mono mt-8" id="dsInspChords"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TRAINING VIEW ==================== -->
+      <section class="view" id="view-training">
+        <header class="page-header">
+          <div>
+            <div class="eyebrow">PYTORCH ENGINE · CPU OPTIMIZED</div>
+            <h1>Model Training</h1>
+          </div>
+          <div class="header-actions">
+            <span class="status-pill" id="trainStatusBadge">Idle</span>
+          </div>
+        </header>
+
+        <div class="split-row">
+          <div class="panel grow-1">
+            <div class="panel-head"><h2>Training Configuration</h2></div>
+            <div class="field">
+              <label>Checkpoint Name</label>
+              <input type="text" id="trName" placeholder="e.g. Synthwave Micro-Transformer" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label>Architecture</label>
+                <select id="trArch">
+                  <option value="transformer">Harmonia Transformer</option>
+                  <option value="lstm">Groove LSTM + Attn</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Capacity</label>
+                <select id="trSize">
+                  <option value="lite">Lite (Fastest CPU)</option>
+                  <option value="balanced" selected>Balanced (16GB Ideal)</option>
+                  <option value="deep">Deep (More Context)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Dataset Scope</label>
+              <select id="trDataset"><option value="">All imported MIDI files</option></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label>Epochs <span class="mono" id="trEpochsVal">25</span></label>
+                <input type="range" id="trEpochs" min="5" max="120" step="1" value="25" />
+              </div>
+              <div class="field">
+                <label>Sequence Len <span class="mono" id="trSeqVal">96</span></label>
+                <input type="range" id="trSeq" min="32" max="192" step="16" value="96" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label>Batch Size</label>
+                <select id="trBatch">
+                  <option value="8">8</option>
+                  <option value="16" selected>16</option>
+                  <option value="32">32</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Learning Rate</label>
+                <select id="trLr">
+                  <option value="0.0008">0.0008</option>
+                  <option value="0.0015" selected>0.0015</option>
+                  <option value="0.003">0.003</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label>Val Split <span class="mono" id="trValVal">15%</span></label>
+                <input type="range" id="trVal" min="0.1" max="0.3" step="0.05" value="0.15" />
+              </div>
+              <div class="field">
+                <label>Save ckpt every</label>
+                <select id="trCkptEvery">
+                  <option value="0" selected>Best only</option>
+                  <option value="5">5 epochs</option>
+                  <option value="10">10 epochs</option>
+                </select>
+              </div>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="trAugment" checked />
+              <span>Key-transposition augmentation (±2 semitones)</span>
+            </label>
+            <div class="field mt-12">
+              <label>Training Notes</label>
+              <input type="text" id="trNotes" placeholder="Optional experiment description" />
+            </div>
+            <div class="btn-row mt-16">
+              <button class="btn btn-primary full-w btn-lg" id="btnStartTrain">Start Training</button>
+              <button class="btn btn-danger" id="btnCancelTrain" hidden>Stop</button>
+            </div>
+            <div id="trErrorBox" class="error-banner mt-12" hidden></div>
+          </div>
+
+          <div class="panel grow-2">
+            <div class="panel-head">
+              <h2>Live Loss & Validation Metrics</h2>
+              <span class="mono muted small" id="trEtaLabel">—</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="trProgressBar" style="width:0%"></div>
+            </div>
+            <div class="kpi-mini-row">
+              <div><span class="label">EPOCH</span><b class="mono" id="trStatEp">0 / 0</b></div>
+              <div><span class="label">TRAIN LOSS</span><b class="mono" id="trStatTrain">—</b></div>
+              <div><span class="label">VAL LOSS</span><b class="mono accent" id="trStatVal">—</b></div>
+              <div><span class="label">PERPLEXITY</span><b class="mono" id="trStatPpl">—</b></div>
+              <div><span class="label">VAL ACC</span><b class="mono" id="trStatAcc">—</b></div>
+            </div>
+            <div class="chart-box">
+              <canvas id="lossChartCanvas" width="680" height="240"></canvas>
+            </div>
+            <div class="chart-box mt-12">
+              <canvas id="accChartCanvas" width="680" height="140"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel mt-16">
+          <div class="panel-head">
+            <h2>Saved Model Checkpoints</h2>
+            <span class="muted small">Click “Use in Studio” to generate with any saved PyTorch model</span>
+          </div>
+          <div class="cards-grid" id="modelsGrid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== LIBRARY VIEW ==================== -->
+      <section class="view" id="view-library">
+        <header class="page-header">
+          <div>
+            <div class="eyebrow">PERSISTENT ARCHIVE</div>
+            <h1>Composition Library</h1>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-primary" data-goto="studio">+ New Composition</button>
+          </div>
+        </header>
+
+        <div class="filter-bar">
+          <input type="search" id="libSearch" placeholder="Search title, tag, model, genre…" class="search-input" />
+          <select id="libGenre"><option value="All">All Genres</option></select>
+          <select id="libMood"><option value="All">All Moods</option></select>
+          <select id="libKey"><option value="All">All Keys</option></select>
+          <select id="libSort">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="title">Title A–Z</option>
+            <option value="tempo_desc">Tempo ↓</option>
+          </select>
+          <button class="btn btn-secondary" id="libFavToggle">★ Favorites</button>
+        </div>
+
+        <div class="cards-grid mt-16" id="libraryGrid"></div>
+        <div id="libraryEmpty" class="empty-state" hidden>
+          <h3>No matching compositions</h3>
+          <p>Generate a multi-track piece in Studio or clear your filters to browse saved sessions.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Rename / Modal Dialog -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle">Dialog</h3>
+        <button class="icon-btn" id="modalClose">✕</button>
+      </div>
+      <div id="modalBody"></div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/config.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
